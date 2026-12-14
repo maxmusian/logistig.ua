@@ -9,6 +9,7 @@ erDiagram
     LOCATION ||--o{ ORDER : destination
     VEHICLE ||--o{ TRIP : assigned
     DRIVER ||--o{ TRIP : drives
+    DRIVER o|--o| USER_ACCOUNT : linked_to
     TRIP }o--|{ ORDER : transports
     LOCATION }o--o{ TRIP : stop
     ORDER ||--o{ TRACKING_EVENT : has
@@ -19,6 +20,16 @@ erDiagram
         string id PK
         number averageSpeedKmh
         number fuelPricePerLiter
+    }
+    USER_ACCOUNT {
+        string id PK
+        string username UK
+        string role
+        boolean enabled
+        string driverId FK
+        string passwordHash
+        string passwordSalt
+        number passwordIterations
     }
 
     CLIENT {
@@ -89,6 +100,7 @@ erDiagram
         string driverId FK
         string[] orderIds
         string[] stops
+        string[] completedStops
         datetime startAt
         datetime endAt
         number routeDistanceKm
@@ -100,6 +112,7 @@ erDiagram
         number fuelConsumptionL
         number fuelPricePerLiter
         number fuelCost
+        number simulatedProgressPercent
         string status
     }
     TRACKING_EVENT {
@@ -134,7 +147,8 @@ erDiagram
 | Заявка (`orders`) | Клієнт, пункти маршруту, дата завантаження, вантаж, вага, об'єм, кількість місць, особливі умови, відстань, розрахована вартість і статус. Номер генерується у форматі `ЗЯВ-РРРРММДД-0001`; переходи статусів контролюються сервісом. |
 | Рейс (`trips`) | Автомобіль, водій, перелік заявок і зупинок, час та витрата пального. Номер використовує той самий формат; послідовність спільна із заявками й глобально унікальна. |
 | Налаштування (`settings`) | Один запис з допустимою середньою швидкістю та ціною пального; його значення копіюються у розрахунок кожного нового рейсу. |
-| Подія відстеження (`trackingEvents`) | Історична зміна статусу заявки з повідомленням, часом і необов'язковими посиланнями на рейс та пункт. |
+| Подія відстеження (`trackingEvents`) | Історична зміна статусу або повідомлення про прогрес заявки з часом і необов'язковими посиланнями на рейс та пункт. |
 | Подія аудиту (`audit`) | Незмінюваний журнал створення, оновлення й видалення записів із копіями стану до/після зміни. |
+| Обліковий запис (`users`) | Унікальний логін, роль і стан доступу; акаунт водія необов'язково, але не більше одного разу, пов'язаний із записом довідника. Зберігається лише PBKDF2-хеш пароля з унікальною сіллю та лічильником ітерацій. |
 
 Дані зберігаються як версіонований JSON-об'єкт у `localStorage`. Це клієнтське навчальне сховище, а не серверна база даних; посилання між сутностями перевіряються сервісами до збереження.

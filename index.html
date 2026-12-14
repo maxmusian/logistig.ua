@@ -15,9 +15,13 @@
     <link rel="stylesheet" href="css/layout/sidebar.css">
     <link rel="stylesheet" href="css/layout/footer.css">
     <link rel="stylesheet" href="css/components/buttons.css">
+    <link rel="stylesheet" href="css/components/auth.css">
     <link rel="stylesheet" href="css/pages/catalog.css">
     <link rel="stylesheet" href="css/pages/orders.css">
     <link rel="stylesheet" href="css/pages/placeholder.css">
+    <link rel="stylesheet" href="css/pages/overview.css">
+    <link rel="stylesheet" href="css/pages/reports.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   </head>
   <body>
     <div class="app-shell">
@@ -26,15 +30,7 @@
           <span class="brand__mark" aria-hidden="true">Л</span>
           <span class="brand__name">Логістик</span>
         </a>
-        <div class="role-control">
-          <label for="role-select">Роль</label>
-          <select id="role-select" name="role">
-            <option value="guest">Гість</option>
-            <option value="dispatcher">Диспетчер</option>
-            <option value="driver">Водій</option>
-            <option value="admin">Адміністратор</option>
-          </select>
-        </div>
+        <button id="auth-button" class="button auth-control" type="button">Увійти</button>
       </header>
 
       <aside class="app-sidebar" aria-label="Основна навігація">

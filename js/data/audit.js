@@ -1,4 +1,5 @@
 import { get as storeGet, set as storeSet } from "../core/store.js";
+import { requireRole, ROLES } from "../core/auth.js";
 
 function createAuditId() {
   return `audit-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
@@ -16,6 +17,7 @@ export function get(id) {
 }
 
 export function create(input) {
+  requireRole([ROLES.admin]);
   if (
     input === null
     || typeof input !== "object"

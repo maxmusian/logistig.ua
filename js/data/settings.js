@@ -1,7 +1,11 @@
 import { createEntityService, ValidationError } from "./entity-service.js";
+import { ROLES } from "../core/auth.js";
 
 const service = createEntityService({
   collection: "settings",
+  permissions: {
+    update: [ROLES.admin],
+  },
   schema: {
     id: { type: "string", required: true, values: ["system"] },
     averageSpeedKmh: { type: "number", required: true, min: 20, max: 120 },

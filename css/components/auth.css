@@ -1,0 +1,84 @@
+.auth-dialog {
+  width: min(30rem, calc(100% - 1.5rem));
+  max-height: min(90vh, 42rem);
+  padding: 0;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  color: var(--color-text);
+  background: var(--color-surface);
+  box-shadow: 0 1rem 3rem rgb(11 36 54 / 24%);
+}
+
+.auth-dialog::backdrop {
+  background: rgb(11 36 54 / 62%);
+}
+
+.auth-form {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1.1rem, 4vw, 1.75rem);
+}
+
+.auth-dialog__title {
+  margin: 0;
+}
+
+.auth-dialog__description {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.auth-dialog__close {
+  justify-self: end;
+}
+
+.auth-field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.auth-message {
+  min-height: 1.4rem;
+  margin: 0;
+}
+
+.auth-visibility {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: fit-content;
+  font-size: 0.9rem;
+}
+
+.auth-visibility input {
+  width: 1rem;
+  height: 1rem;
+}
+
+.auth-submit {
+  width: 100%;
+}
+
+.auth-control {
+  max-width: 13rem;
+  overflow: hidden;
+  border-color: rgb(255 255 255 / 62%);
+  color: #ffffff;
+  background: transparent;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-control:hover {
+  background: rgb(255 255 255 / 12%);
+}
+
+@media (max-width: 420px) {
+  .auth-control {
+    max-width: 8.5rem;
+    min-height: 2.4rem;
+    padding-inline: 0.65rem;
+    font-size: 0.85rem;
+  }
+}

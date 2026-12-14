@@ -1,4 +1,5 @@
 import { get as storeGet, set as storeSet } from "../core/store.js";
+import { requireRole, ROLES } from "../core/auth.js";
 import { recordAudit } from "./audit.js";
 
 export class ValidationError extends Error {
@@ -145,7 +146,18 @@ export function createEntityService({
   uniqueAcross = {},
   validateEntity = () => {},
   beforeRemove = () => {},
+  permissions = {},
 }) {
+  const defaultPermissions = {
+    create: [ROLES.dispatcher, ROLES.admin],
+    update: [ROLES.dispatcher, ROLES.admin],
+    remove: [ROLES.dispatcher, ROLES.admin],
+  };
+
+  function authorize(action, allowedRoles = permissions[action] || defaultPermissions[action]) {
+    requireRole(allowedRoles);
+  }
+
   function readAll() {
     const records = storeGet(collection, []);
     if (!Array.isArray(records)) {
@@ -206,6 +218,7 @@ export function createEntityService({
   }
 
   function create(input) {
+    authorize("create");
     if (!isPlainObject(input)) {
       throw new ValidationError("Дані для створення мають бути об'єктом.");
     }
@@ -223,7 +236,7 @@ export function createEntityService({
     return record;
   }
 
-  function update(id, changes) {
+  function updateRecord(id, changes) {
     if (typeof id !== "string" || id.trim() === "" || !isPlainObject(changes)) {
       throw new ValidationError("Для оновлення потрібні ідентифікатор і об'єкт змін.");
     }
@@ -246,7 +259,17 @@ export function createEntityService({
     return updated;
   }
 
-  function remove(id) {
+  function update(id, changes) {
+    authorize("update");
+    return updateRecord(id, changes);
+  }
+
+  function updateWorkflow(id, changes, allowedRoles) {
+    authorize("update", allowedRoles);
+    return updateRecord(id, changes);
+  }
+
+  function removeRecord(id) {
     if (typeof id !== "string" || id.trim() === "") {
       throw new TypeError("Ідентифікатор для видалення має бути непорожнім рядком.");
     }
@@ -261,7 +284,17 @@ export function createEntityService({
     return record;
   }
 
-  return Object.freeze({ list, get, create, update, remove });
+  function remove(id) {
+    authorize("remove");
+    return removeRecord(id);
+  }
+
+  function removeWorkflow(id, allowedRoles) {
+    authorize("remove", allowedRoles);
+    return removeRecord(id);
+  }
+
+  return Object.freeze({ list, get, create, update, updateWorkflow, remove, removeWorkflow });
 }
 
 export function requireReferences(references) {

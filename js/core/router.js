@@ -1,4 +1,5 @@
-import { getRole, ROLES, setRole, subscribeToRole } from "./auth.js";
+import { getRole } from "./auth.js";
+import { initAuthControls } from "./auth-ui.js";
 
 const routes = [
   {
@@ -114,11 +115,18 @@ const routes = [
     roles: ["admin"],
     load: () => import("../pages/administration.js"),
   },
+  {
+    path: "/users",
+    label: "Користувачі",
+    title: "Облікові записи",
+    roles: ["admin"],
+    load: () => import("../pages/users.js"),
+  },
 ];
 
 const main = document.querySelector("#main-content");
 const navigation = document.querySelector("#primary-navigation");
-const roleSelect = document.querySelector("#role-select");
+const authButton = document.querySelector("#auth-button");
 let activeCleanup = null;
 let renderSequence = 0;
 
@@ -135,13 +143,10 @@ function getLocation() {
 function matchRoute(segments) {
   for (const route of routes) {
     const patternSegments = route.path.split("/").filter(Boolean);
-    if (patternSegments.length !== segments.length) {
-      continue;
-    }
+    if (patternSegments.length !== segments.length) continue;
 
     const params = {};
     let matches = true;
-
     for (let index = 0; index < patternSegments.length; index += 1) {
       const expected = patternSegments[index];
       if (expected.startsWith(":")) {
@@ -156,12 +161,8 @@ function matchRoute(segments) {
         break;
       }
     }
-
-    if (matches) {
-      return { route, params };
-    }
+    if (matches) return { route, params };
   }
-
   return null;
 }
 
@@ -179,9 +180,7 @@ function renderNavigation() {
       }
       return link;
     });
-
   navigation.replaceChildren(...links);
-  roleSelect.value = role;
 }
 
 function showMessage(title, description) {
@@ -213,16 +212,14 @@ async function renderRoute() {
 
   const role = getRole();
   if (!match.route.roles.includes(role)) {
-    showMessage("Доступ заборонено", "Поточна роль не має дозволу відкривати цей розділ.");
+    showMessage("Доступ заборонено", "Поточний обліковий запис не має дозволу відкривати цей розділ.");
     renderNavigation();
     return;
   }
 
   try {
     const page = await match.route.load();
-    if (sequence !== renderSequence) {
-      return;
-    }
+    if (sequence !== renderSequence) return;
     const cleanup = page.mount(main, { params: match.params, query, role });
     activeCleanup = typeof cleanup === "function" ? cleanup : page.cleanup ?? null;
     document.title = `${match.route.title || "Відстеження"} — Логістик`;
@@ -232,14 +229,9 @@ async function renderRoute() {
     }
     console.error("Помилка завантаження модуля сторінки:", error);
   }
-
   renderNavigation();
 }
 
-roleSelect.addEventListener("change", (event) => {
-  setRole(event.currentTarget.value);
-});
-
 window.addEventListener("hashchange", renderRoute);
-subscribeToRole(() => renderRoute());
+initAuthControls(authButton, () => renderRoute());
 renderRoute();

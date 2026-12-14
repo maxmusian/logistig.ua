@@ -5,11 +5,14 @@ import {
   requireUnused,
   ValidationError,
 } from "./entity-service.js";
+import { requireRole, ROLES } from "../core/auth.js";
 import * as drivers from "./drivers.js";
 import * as locations from "./locations.js";
 import * as orders from "./orders.js";
 import { calculateTripMetrics, suggestStopOrder } from "./route-planning.js";
 import * as settings from "./settings.js";
+import { getTripPosition, getTripProgress } from "./trip-progress.js";
+import * as trackingEvents from "./tracking-events.js";
 import * as vehicles from "./vehicles.js";
 
 export const TRIP_STATUSES = Object.freeze({
@@ -29,6 +32,9 @@ const STATUS_TRANSITIONS = Object.freeze({
 
 const service = createEntityService({
   collection: "trips",
+  permissions: {
+    update: [ROLES.dispatcher, ROLES.driver, ROLES.admin],
+  },
   generateNumber: true,
   schema: {
     id: { type: "string", required: true },
@@ -37,6 +43,7 @@ const service = createEntityService({
     driverId: { type: "string", required: true },
     orderIds: { type: "array", required: true, minItems: 1, itemType: "string", uniqueItems: true },
     stops: { type: "array", required: true, minItems: 2, itemType: "string", uniqueItems: true },
+    completedStops: { type: "array", required: true, itemType: "string", uniqueItems: true },
     startAt: { type: "string", required: true, dateTime: true },
     endAt: { type: "string", required: true, dateTime: true },
     routeDistanceKm: { type: "number", required: true, min: 0.01, max: 100000 },
@@ -51,6 +58,7 @@ const service = createEntityService({
     fuelConsumptionL: { type: "number", required: true, min: 0, max: 10000 },
     fuelPricePerLiter: { type: "number", required: true, min: 0.01, max: 1000 },
     fuelCost: { type: "number", required: true, min: 0, max: 10000000 },
+    simulatedProgressPercent: { type: "number", required: true, min: 0, max: 100 },
     status: { type: "string", required: true, values: Object.values(TRIP_STATUSES) },
     createdAt: { type: "string", dateTime: true },
     updatedAt: { type: "string", dateTime: true },
@@ -69,6 +77,10 @@ const service = createEntityService({
     }
     if (trip.loadPercent > 100) {
       throw new ValidationError("Завантаження автомобіля не може перевищувати 100%.");
+    }
+    if (trip.completedStops.length > trip.stops.length
+      || trip.completedStops.some((stopId, index) => stopId !== trip.stops[index])) {
+      throw new ValidationError("Відмічені зупинки мають відповідати послідовному початку маршруту.");
     }
   },
   beforeRemove: (trip) => requireUnused(
@@ -221,6 +233,7 @@ export function getAllowedNextStatuses(status) {
 }
 
 export function create(input) {
+  requireRole([ROLES.dispatcher, ROLES.admin]);
   if (input?.status !== undefined && input.status !== TRIP_STATUSES.planned) {
     throw new ValidationError("Новий рейс можна створити лише зі статусом «Заплановано».");
   }
@@ -230,8 +243,10 @@ export function create(input) {
   const trip = service.create({
     ...input,
     stops: plan.stops,
+    completedStops: [],
     endAt: plan.endAt,
     ...plan.metrics,
+    simulatedProgressPercent: 0,
     status: TRIP_STATUSES.planned,
   });
   for (const order of plan.selectedOrders) {
@@ -245,6 +260,7 @@ export function create(input) {
 }
 
 export function update(id, changes) {
+  requireRole([ROLES.dispatcher, ROLES.admin]);
   const current = service.get(id);
   if (!current) return null;
   if (!changes || typeof changes !== "object" || Array.isArray(changes)) {
@@ -257,7 +273,7 @@ export function update(id, changes) {
     "vehicleId", "driverId", "orderIds", "stops", "startAt", "endAt", "routeDistanceKm",
     "estimatedDurationHours", "durationMinutes", "averageSpeedKmh", "totalWeightTons", "totalVolumeM3",
     "weightUtilizationPercent", "volumeUtilizationPercent", "loadPercent", "fuelConsumptionL",
-    "fuelPricePerLiter", "fuelCost",
+    "fuelPricePerLiter", "fuelCost", "simulatedProgressPercent",
   ];
   if (immutableFields.some((field) => Object.hasOwn(changes, field) && changes[field] !== current[field])) {
     throw new ValidationError("План і розраховані показники рейсу не редагуються після призначення.");
@@ -266,8 +282,15 @@ export function update(id, changes) {
 }
 
 export function transitionStatus(id, nextStatus) {
+  const session = requireRole([ROLES.dispatcher, ROLES.driver, ROLES.admin]);
   const trip = service.get(id);
   if (!trip) return null;
+  if (session.role === ROLES.driver && trip.driverId !== session.driverId) {
+    throw new ValidationError("Водій може змінювати статус лише власного рейсу.");
+  }
+  if (session.role === ROLES.driver && nextStatus === TRIP_STATUSES.cancelled) {
+    throw new ValidationError("Водій не може скасувати рейс.");
+  }
   if (!STATUS_TRANSITIONS[trip.status]?.includes(nextStatus)) {
     throw new ValidationError(`Недопустимий перехід статусу рейсу «${trip.status}» → «${nextStatus}».`);
   }
@@ -278,9 +301,9 @@ export function transitionStatus(id, nextStatus) {
   }
 
   if (nextStatus === TRIP_STATUSES.inTransit) {
-    const updated = service.update(id, { status: nextStatus, updatedAt: occurredAt });
-    vehicles.update(trip.vehicleId, { condition: "in_transit" });
-    drivers.update(trip.driverId, { status: "on_trip" });
+    const updated = service.updateWorkflow(id, { status: nextStatus, updatedAt: occurredAt }, [ROLES.dispatcher, ROLES.driver, ROLES.admin]);
+    vehicles.updateForTrip(trip.vehicleId, { condition: "in_transit" }, trip.id);
+    drivers.updateForTrip(trip.driverId, { status: "on_trip" }, trip.id);
     for (const orderId of trip.orderIds) {
       orders.transitionStatus(orderId, "У дорозі", {
         tripId: trip.id,
@@ -292,23 +315,132 @@ export function transitionStatus(id, nextStatus) {
   }
 
   if (nextStatus === TRIP_STATUSES.completed) {
-    const updated = service.update(id, { status: nextStatus, endAt: occurredAt, updatedAt: occurredAt });
+    if (trip.completedStops.length !== trip.stops.length) {
+      throw new ValidationError("Перед завершенням рейсу необхідно відмітити всі зупинки маршруту.");
+    }
+    const updated = service.updateWorkflow(id, { status: nextStatus, endAt: occurredAt, updatedAt: occurredAt }, [ROLES.dispatcher, ROLES.driver, ROLES.admin]);
     for (const orderId of trip.orderIds) {
       const order = orders.get(orderId);
-      orders.transitionStatus(orderId, "Доставлена", {
-        tripId: trip.id,
-        locationId: order.destinationId,
-        message: `Рейс ${trip.number} завершено; вантаж доставлено.`,
-      });
+      if (order.status !== "Доставлена") {
+        orders.transitionStatus(orderId, "Доставлена", {
+          tripId: trip.id,
+          locationId: order.destinationId,
+          message: `Рейс ${trip.number} завершено; вантаж доставлено.`,
+        });
+      }
     }
-    vehicles.update(trip.vehicleId, { condition: "available" });
-    drivers.update(trip.driverId, { status: "available" });
+    vehicles.updateForTrip(trip.vehicleId, { condition: "available" }, trip.id);
+    drivers.updateForTrip(trip.driverId, { status: "available" }, trip.id);
     return updated;
   }
 
-  const cancelled = service.update(id, { status: nextStatus, updatedAt: occurredAt });
+  const cancelled = service.updateWorkflow(id, { status: nextStatus, updatedAt: occurredAt }, [ROLES.dispatcher, ROLES.admin]);
   for (const orderId of trip.orderIds) {
     orders.releaseFromTrip(orderId, trip.id);
   }
   return cancelled;
+}
+
+export function getCurrentTrip(orderId) {
+  const order = orders.get(orderId);
+  if (!order) return null;
+  const linkedTrips = service.list().filter((trip) => trip.orderIds.includes(orderId));
+  if (order.status === "У дорозі" || order.status === "Призначена на рейс") {
+    return linkedTrips
+      .filter((trip) => [TRIP_STATUSES.planned, TRIP_STATUSES.inTransit].includes(trip.status))
+      .sort((left, right) => right.startAt.localeCompare(left.startAt))[0] || null;
+  }
+  if (order.status === "Доставлена") {
+    return linkedTrips
+      .filter((trip) => trip.status === TRIP_STATUSES.completed)
+      .sort((left, right) => right.endAt.localeCompare(left.endAt))[0] || null;
+  }
+  return null;
+}
+
+export function simulateMovement(id) {
+  requireRole([ROLES.admin]);
+  const trip = service.get(id);
+  if (!trip) return null;
+  if (trip.status !== TRIP_STATUSES.inTransit) {
+    throw new ValidationError("Імітація руху доступна лише для рейсу «У дорозі».");
+  }
+
+  const currentProgress = getTripProgress(trip);
+  if (currentProgress >= 100) {
+    throw new ValidationError("Маршрут уже пройдено; завершіть рейс у розділі деталей.");
+  }
+  const linkedOrders = trip.orderIds.map((orderId) => orders.get(orderId));
+  if (linkedOrders.some((order) => !order || order.status !== "У дорозі")) {
+    throw new ValidationError("Усі заявки рейсу мають бути в статусі «У дорозі» для імітації.");
+  }
+
+  const occurredAt = new Date().toISOString();
+  const simulatedProgressPercent = Math.min(100, Number((currentProgress + 20).toFixed(1)));
+  const updated = service.updateWorkflow(id, { simulatedProgressPercent, updatedAt: occurredAt }, [ROLES.admin]);
+  const position = getTripPosition(updated, locations.list());
+  if (!position) {
+    throw new ValidationError("Не вдалося визначити поточне положення рейсу за його пунктами.");
+  }
+  for (const order of linkedOrders) {
+    trackingEvents.create({
+      orderId: order.id,
+      tripId: trip.id,
+      locationId: position.locationId,
+      status: order.status,
+      message: `Імітація руху: пройдено ${simulatedProgressPercent}% маршруту.`,
+      occurredAt,
+    });
+  }
+  return updated;
+}
+
+export function advanceStop(id) {
+  const session = requireRole([ROLES.dispatcher, ROLES.driver, ROLES.admin]);
+  const trip = service.get(id);
+  if (!trip) return null;
+  if (session.role === ROLES.driver && trip.driverId !== session.driverId) {
+    throw new ValidationError("Водій може відмічати зупинки лише власного рейсу.");
+  }
+  if (trip.status !== TRIP_STATUSES.inTransit) {
+    throw new ValidationError("Зупинки можна відмічати лише для рейсу «У дорозі».");
+  }
+  const nextIndex = trip.completedStops.length;
+  const locationId = trip.stops[nextIndex];
+  if (!locationId) throw new ValidationError("Усі зупинки цього рейсу вже відмічені.");
+
+  const location = locations.get(locationId);
+  const occurredAt = new Date().toISOString();
+  let distanceCovered = 0;
+  for (let index = 1; index <= nextIndex; index += 1) {
+    distanceCovered += locations.distanceBetween(trip.stops[index - 1], trip.stops[index]);
+  }
+  const routeProgress = Number(Math.min(100, (distanceCovered / trip.routeDistanceKm) * 100).toFixed(1));
+  const progress = Math.max(getTripProgress(trip), routeProgress);
+  const updated = service.updateWorkflow(id, {
+    completedStops: [...trip.completedStops, locationId],
+    simulatedProgressPercent: progress,
+    updatedAt: occurredAt,
+  }, [ROLES.dispatcher, ROLES.driver, ROLES.admin]);
+
+  for (const orderId of trip.orderIds) {
+    const order = orders.get(orderId);
+    if (order.destinationId === locationId && order.status === "У дорозі") {
+      orders.transitionStatus(order.id, "Доставлена", {
+        tripId: trip.id,
+        locationId,
+        message: `Вантаж прибув до пункту ${location.name}; доставку підтверджено.`,
+      });
+    } else {
+      trackingEvents.create({
+        orderId: order.id,
+        tripId: trip.id,
+        locationId,
+        status: order.status,
+        message: `Рейс прибув до пункту ${location.name}.`,
+        occurredAt,
+      });
+    }
+  }
+  return updated;
 }

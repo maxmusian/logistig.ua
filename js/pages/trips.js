@@ -1,9 +1,9 @@
 import * as drivers from "../data/drivers.js";
 import * as trips from "../data/trips.js";
 import * as vehicles from "../data/vehicles.js";
+import { getSession } from "../core/auth.js";
 import { element, formatDate } from "./order-ui.js";
 
-const DEMO_DRIVER_ID = "driver-001";
 const DAY_NAMES = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
 const STATUS_CLASS = {
   [trips.TRIP_STATUSES.planned]: "trip-status--planned",
@@ -32,11 +32,12 @@ function tripLink(trip, label = trip.number) {
 export function mount(container, { role }) {
   let weekStart = startOfWeek(new Date());
   const ownTripsOnly = role === "driver";
+  const driverId = getSession()?.driverId;
   const heading = element("section", "page-heading");
   heading.append(
     element("h1", "", "Рейси"),
     element("p", "", ownTripsOnly
-      ? "Розклад рейсів демонстраційного профілю водія."
+      ? "Розклад рейсів, призначених вашому обліковому запису водія."
       : "Тижневий календар, контроль завантаження й планування перевезень."),
   );
   const createLink = element("a", "button button--primary", "Створити рейс");
@@ -73,7 +74,7 @@ export function mount(container, { role }) {
   container.replaceChildren(page);
 
   const visibleTrips = () => trips.list()
-    .filter((trip) => !ownTripsOnly || trip.driverId === DEMO_DRIVER_ID)
+    .filter((trip) => !ownTripsOnly || trip.driverId === driverId)
     .sort((left, right) => left.startAt.localeCompare(right.startAt));
 
   const renderCalendar = () => {

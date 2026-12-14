@@ -168,7 +168,7 @@ export function mount(container) {
     let client;
     try {
       if (isGuest) {
-        client = clients.create({
+        client = clients.createPublicDraft({
           name: form.elements.clientName.value.trim(),
           contactPerson: form.elements.contactPerson.value.trim(),
           phone: form.elements.phone.value.trim(),
@@ -207,10 +207,18 @@ export function mount(container) {
       form.replaceWith(successPanel);
       status.textContent = "Заявку успішно подано.";
     } catch (submitError) {
+      let cleanupMessage = "";
       if (client && isGuest && !orders.list().some((order) => order.clientId === client.id)) {
-        clients.remove(client.id);
+        try {
+          clients.removePublicDraft(client.id);
+        } catch (cleanupError) {
+          cleanupMessage = cleanupError instanceof Error
+            ? ` Чернетку клієнта не вдалося видалити: ${cleanupError.message}`
+            : " Чернетку клієнта не вдалося видалити.";
+        }
       }
-      error.textContent = submitError instanceof Error ? submitError.message : "Не вдалося подати заявку.";
+      const message = submitError instanceof Error ? submitError.message : "Не вдалося подати заявку.";
+      error.textContent = `${message}${cleanupMessage}`;
     }
   });
 }

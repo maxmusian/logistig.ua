@@ -3,9 +3,8 @@ import * as locations from "../data/locations.js";
 import * as orders from "../data/orders.js";
 import * as trips from "../data/trips.js";
 import * as vehicles from "../data/vehicles.js";
+import { getSession } from "../core/auth.js";
 import { element, formatDate, formatMoney, locationLabel } from "./order-ui.js";
-
-const DEMO_DRIVER_ID = "driver-001";
 
 export function mount(container, { params, role }) {
   const trip = trips.get(params.number);
@@ -15,7 +14,7 @@ export function mount(container, { params, role }) {
     container.replaceChildren(missing);
     return;
   }
-  if (role === "driver" && trip.driverId !== DEMO_DRIVER_ID) {
+  if (role === "driver" && trip.driverId !== getSession()?.driverId) {
     const denied = element("section", "page-heading");
     denied.append(element("h1", "", "Доступ заборонено"), element("p", "", "Маршрутний лист доступний лише призначеному водієві."));
     container.replaceChildren(denied);

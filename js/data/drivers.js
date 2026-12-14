@@ -1,7 +1,12 @@
 import { createEntityService, requireUnused } from "./entity-service.js";
+import { get as storeGet } from "../core/store.js";
+import { requireRole, ROLES } from "../core/auth.js";
 
 const service = createEntityService({
   collection: "drivers",
+  permissions: {
+    update: [ROLES.dispatcher, ROLES.driver, ROLES.admin],
+  },
   schema: {
     id: { type: "string", required: true },
     name: { type: "string", required: true, minLength: 3, maxLength: 100 },
@@ -26,4 +31,26 @@ const service = createEntityService({
   ),
 });
 
-export const { list, get, create, update, remove } = service;
+export const { list, get, create, remove } = service;
+
+export function update(id, changes) {
+  requireRole([ROLES.dispatcher, ROLES.admin]);
+  return service.update(id, changes);
+}
+
+export function updateForTrip(id, changes, tripId) {
+  const session = requireRole([ROLES.dispatcher, ROLES.driver, ROLES.admin]);
+  if (session.role === ROLES.driver) {
+    const trip = storeGet("trips", []).find((item) => (
+      item.id === tripId && item.driverId === session.driverId && item.driverId === id
+    ));
+    const allowedStatus = trip && (
+      (changes?.status === "on_trip" && trip.status === "У дорозі")
+      || (changes?.status === "available" && trip.status === "Завершено")
+    );
+    if (!allowedStatus || Object.keys(changes).some((key) => key !== "status")) {
+      throw new Error("Водій може змінити лише власний статус у межах свого рейсу.");
+    }
+  }
+  return service.updateWorkflow(id, changes, [ROLES.dispatcher, ROLES.driver, ROLES.admin]);
+}

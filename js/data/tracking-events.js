@@ -1,7 +1,13 @@
 import { createEntityService, requireReferences } from "./entity-service.js";
+import { ROLES } from "../core/auth.js";
 
 const service = createEntityService({
   collection: "trackingEvents",
+  permissions: {
+    create: [ROLES.guest, ROLES.dispatcher, ROLES.driver, ROLES.admin],
+    update: [ROLES.admin],
+    remove: [ROLES.admin],
+  },
   schema: {
     id: { type: "string", required: true },
     orderId: { type: "string", required: true },

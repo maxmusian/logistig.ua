@@ -6,6 +6,7 @@ import {
   ValidationError,
 } from "./entity-service.js";
 import { get as storeGet } from "../core/store.js";
+import { requireRole, ROLES } from "../core/auth.js";
 import * as locations from "./locations.js";
 import { calculatePrice } from "./pricing.js";
 import * as tariffs from "./tariffs.js";
@@ -23,6 +24,10 @@ const STATUS_TRANSITIONS = Object.freeze({
 
 const service = createEntityService({
   collection: "orders",
+  permissions: {
+    create: [ROLES.guest, ROLES.dispatcher, ROLES.admin],
+    update: [ROLES.dispatcher, ROLES.driver, ROLES.admin],
+  },
   generateNumber: true,
   schema: {
     id: { type: "string", required: true },
@@ -95,6 +100,7 @@ export function getAllowedNextStatuses(status) {
 }
 
 export function create(input) {
+  requireRole([ROLES.guest, ROLES.dispatcher, ROLES.admin]);
   if (!input || typeof input !== "object" || Array.isArray(input)) {
     throw new ValidationError("Дані заявки мають бути об'єктом.");
   }
@@ -114,6 +120,7 @@ export function create(input) {
 }
 
 export function update(id, changes) {
+  requireRole([ROLES.dispatcher, ROLES.admin]);
   const current = service.get(id);
   const immutablePriceFields = ["originId", "destinationId", "cargoType", "weightTons", "distanceKm", "cost"];
   if (current && changes && typeof changes === "object"
@@ -128,11 +135,31 @@ export function update(id, changes) {
 }
 
 export function transitionStatus(id, nextStatus, details = {}) {
+  const session = requireRole([ROLES.dispatcher, ROLES.driver, ROLES.admin]);
   if (!details || typeof details !== "object" || Array.isArray(details)) {
     throw new ValidationError("Додаткові дані переходу мають бути об'єктом.");
   }
   const current = service.get(id);
   if (!current) return null;
+  if (session.role === ROLES.driver) {
+    const trip = storeGet("trips", []).find((item) => (
+      item.id === details.tripId
+      && item.driverId === session.driverId
+      && item.orderIds.includes(current.id)
+      && item.status === "У дорозі"
+    ));
+    const validDeparture = trip
+      && nextStatus === "У дорозі"
+      && current.status === "Призначена на рейс"
+      && trip.stops.includes(details.locationId);
+    const validDelivery = trip
+      && nextStatus === "Доставлена"
+      && current.destinationId === details.locationId
+      && trip.stops.includes(details.locationId);
+    if (!trip || (!validDeparture && !validDelivery)) {
+      throw new ValidationError("Водій може відмітити доставку лише власної заявки на відповідній зупинці рейсу.");
+    }
+  }
   assertTransition(current.status, nextStatus);
 
   const occurredAt = new Date().toISOString();
@@ -149,6 +176,7 @@ export function transitionStatus(id, nextStatus, details = {}) {
 }
 
 export function releaseFromTrip(id, tripId) {
+  requireRole([ROLES.dispatcher, ROLES.admin]);
   const current = service.get(id);
   const trip = storeGet("trips", []).find((item) => item.id === tripId);
   if (!current) return null;

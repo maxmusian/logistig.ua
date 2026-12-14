@@ -63,6 +63,20 @@ function documentNumber(date, sequence) {
   return `ЗЯВ-${datePart}-${String(sequence).padStart(4, "0")}`;
 }
 
+function uniqueSeedNumbers(dates, existingOrders) {
+  const usedNumbers = new Set(existingOrders.map((order) => order.number));
+  return dates.map((date) => {
+    let sequence = 1;
+    let number = documentNumber(date, sequence);
+    while (usedNumbers.has(number)) {
+      sequence += 1;
+      number = documentNumber(date, sequence);
+    }
+    usedNumbers.add(number);
+    return number;
+  });
+}
+
 function dateForDay(month, day) {
   return `2026-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
@@ -150,11 +164,13 @@ export function createSeedData() {
       specialConditions: index % 5 === 0 ? "Не кантовати" : "",
       distanceKm,
       cost: calculatePrice({ distanceKm, weightTons, cargoType }, tariff).total,
-      status: index < 14
+      status: index === 0
+        ? "У дорозі"
+        : index < 14
         ? "Доставлена"
         : index === 14
           ? "Призначена на рейс"
-          : orderStatuses[index % orderStatuses.length] === "Призначена на рейс"
+          : ["Призначена на рейс", "У дорозі"].includes(orderStatuses[index % orderStatuses.length])
             ? "Підтверджена"
             : orderStatuses[index % orderStatuses.length],
       createdAt: `${date}T08:00:00.000Z`,
@@ -166,15 +182,23 @@ export function createSeedData() {
     averageSpeedKmh: 65,
     fuelPricePerLiter: 60,
   }];
+  const tripDates = Array.from({ length: 15 }, (_, index) => (
+    index === 0
+      ? "2026-12-20"
+      : index === 1
+        ? new Date().toISOString().slice(0, 10)
+        : dateForDay(11, index)
+  ));
+  const tripNumbers = uniqueSeedNumbers(tripDates, orders);
   const trips = Array.from({ length: 15 }, (_, index) => {
     const planned = index === 0;
+    const inTransit = index === 1;
     const order = orders[planned ? 14 : index - 1];
     const vehicle = planned
       ? vehicles[1]
       : vehicles.find((candidate) => candidate.capacityTons >= order.weightTons && candidate.volumeM3 >= order.volumeM3);
     const driver = drivers[planned ? 1 : (index + 1) % drivers.length];
-    const date = planned ? "2026-12-20" : dateForDay(11, index);
-    const startAt = `${date}T08:00:00.000Z`;
+    const date = tripDates[index];
     const orderIds = [order.id];
     const stops = suggestStopOrder(orderIds, orders, locations);
     const metrics = calculateTripMetrics({
@@ -185,19 +209,29 @@ export function createSeedData() {
       vehicle,
       settings: settings[0],
     });
+    const startAt = inTransit
+      ? new Date(Date.now() - metrics.durationMinutes * 60_000 * 0.35).toISOString()
+      : `${date}T08:00:00.000Z`;
     return {
       id: `trip-${String(index + 1).padStart(3, "0")}`,
-      number: documentNumber(date, 2),
+      number: tripNumbers[index],
       vehicleId: vehicle.id,
       driverId: driver.id,
       orderIds,
       stops,
+      completedStops: planned ? [] : inTransit ? [stops[0]] : [...stops],
       startAt,
       endAt: new Date(Date.parse(startAt) + metrics.durationMinutes * 60_000).toISOString(),
       ...metrics,
-      status: planned ? "Заплановано" : "Завершено",
+      simulatedProgressPercent: 0,
+      status: planned ? "Заплановано" : inTransit ? "У дорозі" : "Завершено",
     };
   });
+  const activeTrip = trips.find((trip) => trip.status === "У дорозі");
+  if (activeTrip) {
+    vehicles.find((vehicle) => vehicle.id === activeTrip.vehicleId).condition = "in_transit";
+    drivers.find((driver) => driver.id === activeTrip.driverId).status = "on_trip";
+  }
 
   const trackingEvents = orders.map((order, index) => ({
     id: `tracking-${String(index + 1).padStart(3, "0")}`,
@@ -205,8 +239,8 @@ export function createSeedData() {
     ...(index < 14 ? { tripId: trips[index + 1].id } : index === 14 ? { tripId: trips[0].id } : {}),
     locationId: order.status === "Доставлена" ? order.destinationId : order.originId,
     status: order.status,
-    message: `Статус заявки оновлено: ${order.status.toLowerCase()}.`,
-    occurredAt: order.createdAt,
+    message: index === 0 ? `Рейс ${trips[1].number} вирушив; вантаж перебуває в дорозі.` : `Статус заявки оновлено: ${order.status.toLowerCase()}.`,
+    occurredAt: index === 0 ? trips[1].startAt : order.createdAt,
   }));
 
   return {
@@ -220,5 +254,6 @@ export function createSeedData() {
     trips,
     trackingEvents,
     audit: [],
+    users: [],
   };
 }

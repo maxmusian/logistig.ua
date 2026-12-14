@@ -2,10 +2,12 @@ import * as drivers from "../data/drivers.js";
 import * as locations from "../data/locations.js";
 import * as orders from "../data/orders.js";
 import * as trips from "../data/trips.js";
+import { getTripProgress } from "../data/trip-progress.js";
 import * as vehicles from "../data/vehicles.js";
+import { getSession } from "../core/auth.js";
 import { element, formatDate, formatMoney, locationLabel } from "./order-ui.js";
+import { mountTripMap } from "./trip-map.js";
 
-const DEMO_DRIVER_ID = "driver-001";
 const statusClass = {
   [trips.TRIP_STATUSES.planned]: "trip-status--planned",
   [trips.TRIP_STATUSES.inTransit]: "trip-status--active",
@@ -29,7 +31,11 @@ function appendMetric(list, label, value) {
 export function mount(container, { params, role }) {
   let actionMessage = "";
   let actionError = "";
+  let cleanupMap = null;
+  const session = getSession();
   const render = () => {
+    if (cleanupMap) cleanupMap();
+    cleanupMap = null;
     const trip = trips.get(params.number);
     if (!trip) {
       const missing = element("section", "page-heading");
@@ -37,9 +43,9 @@ export function mount(container, { params, role }) {
       container.replaceChildren(missing);
       return;
     }
-    if (role === "driver" && trip.driverId !== DEMO_DRIVER_ID) {
+    if (role === "driver" && trip.driverId !== session?.driverId) {
       const denied = element("section", "page-heading");
-      denied.append(element("h1", "", "Доступ заборонено"), element("p", "", "Демонстраційний профіль водія бачить лише призначені йому рейси."));
+      denied.append(element("h1", "", "Доступ заборонено"), element("p", "", "Ви можете переглядати лише рейси, призначені вашому обліковому запису."));
       container.replaceChildren(denied);
       return;
     }
@@ -78,16 +84,41 @@ export function mount(container, { params, role }) {
     appendMetric(overview, "Завантаження", `${trip.loadPercent}% (вага ${trip.weightUtilizationPercent}%, об'єм ${trip.volumeUtilizationPercent}%)`);
     appendMetric(overview, "Витрата пального", `${trip.fuelConsumptionL} л`);
     appendMetric(overview, "Вартість пального", formatMoney(trip.fuelCost));
+    appendMetric(overview, "Прогрес маршруту", `${getTripProgress(trip).toFixed(0)}%`);
 
     const routeSection = element("section", "trip-route-preview");
     routeSection.append(element("h2", "", "Зупинки й вантажні операції"));
     const stopList = element("ol", "trip-stop-list");
+    const canManageStops = role !== "driver" || trip.driverId === session?.driverId;
     for (const [index, locationId] of trip.stops.entries()) {
       const location = locations.get(locationId);
       const item = element("li", "trip-stop");
       item.append(element("strong", "", `${index + 1}. ${location ? locationLabel(location) : locationId}`));
+      item.append(element(
+        "span",
+        trip.completedStops.includes(locationId) ? "trip-stop__status trip-stop__status--done" : "trip-stop__status",
+        trip.completedStops.includes(locationId) ? "Відвідано" : "Очікує",
+      ));
       for (const action of stopActions(trip, locationId, selectedOrders)) {
         item.append(element("span", "", action));
+      }
+      if (trip.status === trips.TRIP_STATUSES.inTransit
+        && canManageStops
+        && index === trip.completedStops.length) {
+        const arrive = element("button", "button button--primary button--small", "Відмітити прибуття");
+        arrive.type = "button";
+        arrive.addEventListener("click", () => {
+          actionMessage = "";
+          actionError = "";
+          try {
+            trips.advanceStop(trip.id);
+            actionMessage = `Прибуття до пункту «${location?.name || locationId}» відмічено. Події відстеження оновлено.`;
+          } catch (stopError) {
+            actionError = stopError instanceof Error ? stopError.message : "Не вдалося відмітити зупинку.";
+          }
+          render();
+        });
+        item.append(arrive);
       }
       stopList.append(item);
     }
@@ -123,8 +154,11 @@ export function mount(container, { params, role }) {
         const button = element("button", `button ${nextStatus === trips.TRIP_STATUSES.cancelled ? "button--danger" : "button--primary"}`, nextStatus);
         button.type = "button";
         const startNotReached = nextStatus === trips.TRIP_STATUSES.inTransit && Date.parse(trip.startAt) > Date.now();
-        button.disabled = startNotReached;
+        const stopsRemain = nextStatus === trips.TRIP_STATUSES.completed
+          && trip.completedStops.length !== trip.stops.length;
+        button.disabled = startNotReached || stopsRemain;
         if (startNotReached) button.title = "Виїзд можна відмітити не раніше запланованого часу.";
+        if (stopsRemain) button.title = "Спочатку відмітьте прибуття до всіх зупинок маршруту.";
         button.addEventListener("click", () => {
           actionMessage = "";
           actionError = "";
@@ -141,9 +175,14 @@ export function mount(container, { params, role }) {
       transitionSection.append(buttons);
     }
 
-    container.replaceChildren(heading, controls, status, error, overview, routeSection, orderSection, transitionSection);
+    const mapHolder = element("div");
+    container.replaceChildren(heading, controls, status, error, overview, routeSection, mapHolder, orderSection, transitionSection);
+    cleanupMap = mountTripMap(mapHolder, trip);
     const statusText = element("span", `trip-status ${statusClass[trip.status] || ""}`, trip.status);
     heading.querySelector("p").replaceChildren(statusText);
   };
   render();
+  return () => {
+    if (cleanupMap) cleanupMap();
+  };
 }

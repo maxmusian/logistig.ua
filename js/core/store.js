@@ -1,6 +1,7 @@
 import { createSeedData } from "../data/seed.js";
+import { requireRole, ROLES } from "./auth.js";
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 6;
 export const STORE_KEYS = Object.freeze({
   data: "logistig.database",
   version: "logistig.schemaVersion",
@@ -8,6 +9,7 @@ export const STORE_KEYS = Object.freeze({
 
 const MAX_STORAGE_BYTES = 4 * 1024 * 1024;
 const REQUIRED_COLLECTIONS = Object.keys(createSeedData());
+const VERSION_5_COLLECTIONS = REQUIRED_COLLECTIONS.filter((key) => key !== "users");
 let initialized = false;
 let recoveryNotice = null;
 
@@ -41,12 +43,12 @@ function validateKey(key) {
   }
 }
 
-function isValidState(state) {
+function isValidState(state, collectionKeys = REQUIRED_COLLECTIONS) {
   if (state === null || typeof state !== "object" || Array.isArray(state)) {
     return false;
   }
 
-  return REQUIRED_COLLECTIONS.every((key) => (
+  return collectionKeys.every((key) => (
     Array.isArray(state[key])
     && state[key].every((record) => (
       record !== null
@@ -57,6 +59,33 @@ function isValidState(state) {
     ))
     && new Set(state[key].map((record) => record.id)).size === state[key].length
   ));
+}
+
+function migrateVersion5State(state) {
+  if (!isValidState(state, VERSION_5_COLLECTIONS)) return false;
+  const validStatuses = ["Заплановано", "У дорозі", "Завершено", "Скасовано"];
+  if (state.trips.some((trip) => (
+    !Array.isArray(trip.stops)
+    || trip.stops.some((stopId) => typeof stopId !== "string")
+    || !validStatuses.includes(trip.status)
+  ))) {
+    return false;
+  }
+  state.users = [];
+  for (const trip of state.trips) {
+    if (Array.isArray(trip.completedStops)) continue;
+    if (trip.status === "У дорозі") {
+      trip.completedStops = trip.stops.slice(0, 1);
+    } else if (trip.status === "Завершено") {
+      trip.completedStops = [...trip.stops];
+    } else {
+      trip.completedStops = [];
+    }
+  }
+  saveState(state);
+  initialized = true;
+  recoveryNotice = { reason: "schema-migration", restoredAt: new Date().toISOString() };
+  return true;
 }
 
 function estimateStorageBytes(additionalKey, additionalValue) {
@@ -102,7 +131,12 @@ function saveState(state) {
 }
 
 export function restoreDemoData(reason = "manual-reset") {
-  saveState(createSeedData());
+  if (reason === "manual-reset") {
+    requireRole([ROLES.admin]);
+  }
+  const seed = createSeedData();
+  if (reason === "manual-reset") seed.users = get("users", []);
+  saveState(seed);
   initialized = true;
   recoveryNotice = reason === "manual-reset" ? null : { reason, restoredAt: new Date().toISOString() };
   return true;
@@ -136,6 +170,9 @@ export function initializeStore() {
   }
 
   const storedVersion = Number(rawVersion);
+  if (storedVersion === 5 && migrateVersion5State(state)) {
+    return true;
+  }
   if (storedVersion !== SCHEMA_VERSION || !isValidState(state)) {
     restoreDemoData(storedVersion !== SCHEMA_VERSION ? "schema-version" : "invalid-shape");
     return true;

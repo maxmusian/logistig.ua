@@ -15,11 +15,33 @@ import * as drivers from "../js/data/drivers.js";
 import * as locations from "../js/data/locations.js";
 import * as orders from "../js/data/orders.js";
 import { calculatePrice } from "../js/data/pricing.js";
+import {
+  aggregateTimeSeries,
+  buildReport,
+  calculateDashboardKpis,
+  getTopClients,
+  getVehicleFuelData,
+  getVehicleLoadData,
+} from "../js/data/analytics.js";
 import * as tariffs from "../js/data/tariffs.js";
 import * as trackingEvents from "../js/data/tracking-events.js";
 import * as trips from "../js/data/trips.js";
+import { getEstimatedArrival, getTripPosition, getTripProgress } from "../js/data/trip-progress.js";
 import * as vehicles from "../js/data/vehicles.js";
 import { ValidationError } from "../js/data/entity-service.js";
+import {
+  AuthError,
+  createAccount,
+  deleteAccount,
+  getSession,
+  getRole,
+  login,
+  requireRole,
+  resetAccountPassword,
+  ROLES,
+  SESSION_TIMEOUT_MS,
+  setAccountEnabled,
+} from "../js/core/auth.js";
 
 const resultsBody = document.querySelector("#test-results");
 const summary = document.querySelector("#test-summary");
@@ -119,6 +141,20 @@ function removeSampleTrip(sample, trip) {
   removeOrder(sample.order);
 }
 
+function finishTrip(trip) {
+  let current = trips.get(trip.id);
+  while (current.completedStops.length < current.stops.length) {
+    current = trips.advanceStop(current.id);
+  }
+  return trips.transitionStatus(current.id, trips.TRIP_STATUSES.completed);
+}
+
+function randomTestPassword() {
+  return [...crypto.getRandomValues(new Uint8Array(24))]
+    .map((value) => value.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 async function run(name, check) {
   try {
     await check();
@@ -147,6 +183,137 @@ function addResultRow(result, index) {
   resultsBody.append(row);
 }
 
+if (getRole() !== ROLES.admin) {
+ summary.textContent = "Для запуску тестів увійдіть як адміністратор у застосунку, а потім знову відкрийте цю сторінку.";
+} else {
+await run("Мутації вимагають роль адміністратора", () => {
+  assert(requireRole([ROLES.admin]).role === ROLES.admin);
+  try {
+    requireRole([ROLES.driver]);
+  } catch (error) {
+    assert(error instanceof AuthError);
+    return;
+  }
+  throw new Error("Перевірка ролі пропустила недозволену дію.");
+});
+await run("Сесія завершується після 30 хвилин бездіяльності", () => {
+  const previousSession = sessionStorage.getItem("logistig.auth.session");
+  const expiredSession = JSON.parse(previousSession);
+  expiredSession.lastActivity = Date.now() - SESSION_TIMEOUT_MS - 1;
+  try {
+    sessionStorage.setItem("logistig.auth.session", JSON.stringify(expiredSession));
+    assert(getSession() === null, "Прострочену сесію не завершено.");
+  } finally {
+    sessionStorage.setItem("logistig.auth.session", previousSession);
+  }
+  assert(getRole() === ROLES.admin, "Сесію адміністратора не відновлено після тесту.");
+});
+await run("Облікові записи використовують PBKDF2 і перевіряють сесію", async () => {
+  const username = `test-${crypto.randomUUID().slice(0, 8)}`;
+  const password = randomTestPassword();
+  const replacementPassword = randomTestPassword();
+  const previousSession = sessionStorage.getItem("logistig.auth.session");
+  const previousAttempts = localStorage.getItem("logistig.auth.login-attempts");
+  let account = null;
+  try {
+    account = await createAccount({ username, role: ROLES.dispatcher, password });
+    const stored = storeGet("users").find((item) => item.id === account.id);
+    assert(stored.passwordIterations >= 100_000);
+    assert(stored.passwordHash !== password && !Object.hasOwn(stored, "password"));
+    assert(/^[a-f0-9]{32}$/i.test(stored.passwordSalt));
+    assert(!Object.hasOwn(account, "passwordHash"));
+
+    const authenticated = await login(username, password);
+    assert(authenticated.role === ROLES.dispatcher);
+    const dispatcherSession = sessionStorage.getItem("logistig.auth.session");
+    if (previousSession === null) sessionStorage.removeItem("logistig.auth.session");
+    else sessionStorage.setItem("logistig.auth.session", previousSession);
+    await resetAccountPassword(account.id, replacementPassword);
+    const replaced = storeGet("users").find((item) => item.id === account.id);
+    assert(replaced.passwordSalt !== stored.passwordSalt);
+    sessionStorage.setItem("logistig.auth.session", dispatcherSession);
+    assert(getSession() === null, "Скидання пароля не завершило попередню сесію.");
+    if (previousSession === null) sessionStorage.removeItem("logistig.auth.session");
+    else sessionStorage.setItem("logistig.auth.session", previousSession);
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        await login(username, randomTestPassword());
+      } catch (error) {
+        assert(error instanceof AuthError);
+        if (attempt === 4) assert(error.message.includes("заблоковано"));
+      }
+    }
+    try {
+      await login(username, replacementPassword);
+      throw new Error("П'ятий невдалий вхід не заблокував доступ.");
+    } catch (error) {
+      assert(error instanceof AuthError && error.message.includes("заблоковано"));
+    }
+  } finally {
+    if (previousSession === null) sessionStorage.removeItem("logistig.auth.session");
+    else sessionStorage.setItem("logistig.auth.session", previousSession);
+    if (previousAttempts === null) localStorage.removeItem("logistig.auth.login-attempts");
+    else localStorage.setItem("logistig.auth.login-attempts", previousAttempts);
+    if (account) deleteAccount(account.id);
+  }
+});
+await run("Обліковий запис водія має унікальний зв'язок із довідником", async () => {
+  const driverRecord = drivers.list().find((item) => !storeGet("users").some((user) => user.driverId === item.id));
+  assert(Boolean(driverRecord), "Немає вільного запису водія для тесту.");
+  const account = await createAccount({
+    username: `driver-${crypto.randomUUID().slice(0, 8)}`,
+    role: ROLES.driver,
+    driverId: driverRecord.id,
+    password: randomTestPassword(),
+  });
+  try {
+    try {
+      await createAccount({
+        username: `driver-${crypto.randomUUID().slice(0, 8)}`,
+        role: ROLES.driver,
+        driverId: driverRecord.id,
+        password: randomTestPassword(),
+      });
+    } catch (error) {
+      assert(error instanceof AuthError);
+      return;
+    }
+    throw new Error("Довідникового водія можна було прив'язати двічі.");
+  } finally {
+    deleteAccount(account.id);
+  }
+});
+await run("Водій може пройти власні зупинки й підтвердити доставку", async () => {
+  const sample = sampleTrip({ startAt: new Date(Date.now() - 60_000).toISOString() });
+  const username = `driver-${crypto.randomUUID().slice(0, 8)}`;
+  const password = randomTestPassword();
+  const previousSession = sessionStorage.getItem("logistig.auth.session");
+  let account;
+  let trip;
+  try {
+    account = await createAccount({
+      username,
+      role: ROLES.driver,
+      driverId: sample.input.driverId,
+      password,
+    });
+    trip = trips.create(sample.input);
+    trips.transitionStatus(trip.id, trips.TRIP_STATUSES.inTransit);
+    await login(username, password);
+    trips.advanceStop(trip.id);
+    expectValidation(() => trips.transitionStatus(trip.id, trips.TRIP_STATUSES.completed));
+    trips.advanceStop(trip.id);
+    assert(orders.get(sample.order.id).status === "Доставлена");
+    trips.transitionStatus(trip.id, trips.TRIP_STATUSES.completed);
+    assert(trips.get(trip.id).status === trips.TRIP_STATUSES.completed);
+  } finally {
+    if (previousSession === null) sessionStorage.removeItem("logistig.auth.session");
+    else sessionStorage.setItem("logistig.auth.session", previousSession);
+    removeSampleTrip(sample, trip);
+    if (account) deleteAccount(account.id);
+  }
+});
 await run("Початковий набір містить 12 клієнтів", () => {
   assert(clients.list().length === 12);
 });
@@ -181,6 +348,18 @@ await run("Seed містить 30 заявок у різних статусах"
   assert(new Set(orders.list().map((order) => order.status)).size === 6);
 });
 await run("Seed містить 15 рейсів", () => assert(trips.list().length === 15));
+await run("Seed містить активний рейс зі зв'язаною заявкою", () => {
+  const activeTrip = trips.list().find((trip) => trip.status === trips.TRIP_STATUSES.inTransit);
+  assert(Boolean(activeTrip));
+  assert(activeTrip.orderIds.every((id) => orders.get(id).status === "У дорозі"));
+});
+await run("Положення активного рейсу й орієнтовне прибуття обчислюються", () => {
+  const activeTrip = trips.list().find((trip) => trip.status === trips.TRIP_STATUSES.inTransit);
+  const position = getTripPosition(activeTrip, locations.list());
+  assert(position && Number.isFinite(position.latitude) && Number.isFinite(position.longitude));
+  assert(getTripProgress(activeTrip) >= 0 && getTripProgress(activeTrip) <= 100);
+  assert(getEstimatedArrival(activeTrip) instanceof Date);
+});
 await run("Номери заявок і рейсів у seed унікальні між собою", () => {
   const numbers = [...orders.list(), ...trips.list()].map((record) => record.number);
   assert(new Set(numbers).size === numbers.length, "У seed знайдено повторний номер документа.");
@@ -588,7 +767,7 @@ await run("Рейс синхронізує статус заявки та зві
     assert(orders.get(sample.order.id).status === "Призначена на рейс");
     trips.transitionStatus(trip.id, trips.TRIP_STATUSES.inTransit);
     assert(orders.get(sample.order.id).status === "У дорозі");
-    trips.transitionStatus(trip.id, trips.TRIP_STATUSES.completed);
+    finishTrip(trips.get(trip.id));
     assert(orders.get(sample.order.id).status === "Доставлена");
     assert(vehicles.get(trip.vehicleId).condition === "available");
     assert(drivers.get(trip.driverId).status === "available");
@@ -628,8 +807,31 @@ await run("Рейс у дорозі не можна скасувати", () => {
     trip = trips.create(sample.input);
     trips.transitionStatus(trip.id, trips.TRIP_STATUSES.inTransit);
     expectValidation(() => trips.transitionStatus(trip.id, trips.TRIP_STATUSES.cancelled));
-    trips.transitionStatus(trip.id, trips.TRIP_STATUSES.completed);
+    finishTrip(trips.get(trip.id));
   } finally {
+    removeSampleTrip(sample, trip);
+  }
+});
+await run("Імітація руху збільшує прогрес і створює події відстеження", () => {
+  const sample = sampleTrip({ startAt: new Date(Date.now() - 60_000).toISOString() });
+  let trip;
+  try {
+    trip = trips.create(sample.input);
+    trips.transitionStatus(trip.id, trips.TRIP_STATUSES.inTransit);
+    const previousProgress = getTripProgress(trips.get(trip.id));
+    const previousEventIds = new Set(trackingEvents.list().map((event) => event.id));
+    const updated = trips.simulateMovement(trip.id);
+    const createdEvents = trackingEvents.list().filter((event) => (
+      event.tripId === trip.id && !previousEventIds.has(event.id)
+    ));
+    assert(getTripProgress(updated) > previousProgress);
+    assert(createdEvents.length === sample.input.orderIds.length);
+    assert(Boolean(createdEvents[0]?.locationId));
+    finishTrip(trips.get(trip.id));
+  } finally {
+    if (trip && trips.get(trip.id)?.status === trips.TRIP_STATUSES.inTransit) {
+      finishTrip(trips.get(trip.id));
+    }
     removeSampleTrip(sample, trip);
   }
 });
@@ -707,6 +909,189 @@ await run("Пошкоджений JSON автоматично відновлює
     initializeStore();
   }
 });
+await run("Схема 5 мігрує без втрати робочих даних", () => {
+  const previousData = localStorage.getItem(STORE_KEYS.data);
+  const previousVersion = localStorage.getItem(STORE_KEYS.version);
+  const legacyState = JSON.parse(previousData);
+  const firstClientName = legacyState.clients[0].name;
+  delete legacyState.users;
+  for (const trip of legacyState.trips) delete trip.completedStops;
+  try {
+    localStorage.setItem(STORE_KEYS.data, JSON.stringify(legacyState));
+    localStorage.setItem(STORE_KEYS.version, "5");
+    assert(initializeStore(), "Міграцію старої схеми не було виконано.");
+    assert(clients.list()[0].name === firstClientName, "Під час міграції змінилися дані клієнта.");
+    assert(storeGet("users").length === 0, "У старому сховищі не було створено порожню колекцію акаунтів.");
+    assert(trips.list().every((trip) => Array.isArray(trip.completedStops)), "Не всім рейсам додано стан зупинок.");
+    assert(getRecoveryNotice()?.reason === "schema-migration", "Причину міграції не зафіксовано.");
+  } finally {
+    if (previousData === null) localStorage.removeItem(STORE_KEYS.data);
+    else localStorage.setItem(STORE_KEYS.data, previousData);
+    if (previousVersion === null) localStorage.removeItem(STORE_KEYS.version);
+    else localStorage.setItem(STORE_KEYS.version, previousVersion);
+    initializeStore();
+  }
+});
+await run("KPI точно агрегують заявки, доставки, вчасність, дохід і завантаження", () => {
+  const at = (day, hour) => new Date(2030, 0, day, hour).toISOString();
+  const fixture = {
+    orders: [
+      { id: "o1", clientId: "c1", status: "Доставлена", cost: 100, createdAt: at(1, 7) },
+      { id: "o2", clientId: "c2", status: "Доставлена", cost: 250, createdAt: at(2, 7) },
+      { id: "o3", clientId: "c1", status: "У дорозі", cost: 300, createdAt: at(15, 9) },
+    ],
+    trips: [
+      { id: "t1", orderIds: ["o1"], vehicleId: "v1", driverId: "d1", status: "Завершено", startAt: at(1, 8), endAt: at(1, 14), durationMinutes: 360, loadPercent: 50, routeDistanceKm: 100, fuelConsumptionL: 20 },
+      { id: "t2", orderIds: ["o2"], vehicleId: "v1", driverId: "d1", status: "Завершено", startAt: at(2, 8), endAt: at(2, 10), durationMinutes: 60, loadPercent: 40, routeDistanceKm: 50, fuelConsumptionL: 10 },
+      { id: "t3", orderIds: ["o3"], vehicleId: "v1", driverId: "d1", status: "У дорозі", startAt: at(10, 8), endAt: at(10, 9), durationMinutes: 60, loadPercent: 60, routeDistanceKm: 30, fuelConsumptionL: 6 },
+    ],
+    vehicles: [
+      { id: "v1", plate: "AA1000AA", make: "Марка", condition: "in_transit", nextMaintenance: "2030-03-01" },
+      { id: "v2", plate: "BB2000BB", make: "Марка", condition: "maintenance", nextMaintenance: "2030-01-20" },
+    ],
+    trackingEvents: [
+      { orderId: "o1", status: "Доставлена", occurredAt: at(1, 13) },
+      { orderId: "o2", status: "Доставлена", occurredAt: at(2, 10) },
+    ],
+    clients: [{ id: "c1", name: "Клієнт 1" }, { id: "c2", name: "Клієнт 2" }],
+    drivers: [{ id: "d1", name: "Водій 1" }],
+    startDate: "2030-01-01",
+    endDate: "2030-01-31",
+    now: new Date(2030, 0, 15, 12),
+  };
+  const kpis = calculateDashboardKpis(fixture);
+  assert(kpis.ordersToday === 1 && kpis.inTransitOrders === 1);
+  assert(kpis.deliveredThisMonth === 2 && kpis.revenue === 350);
+  assert(kpis.onTimePercent === 50 && kpis.fleetLoadPercent === 60);
+});
+await run("Часові ряди правильно групують дохід і завершені рейси", () => {
+  const at = (day, hour) => new Date(2030, 0, day, hour).toISOString();
+  const input = {
+    orders: [
+      { id: "o1", status: "Доставлена", cost: 100 },
+      { id: "o2", status: "Доставлена", cost: 250 },
+    ],
+    trips: [
+      { id: "t1", orderIds: ["o1"], status: "Завершено", startAt: at(1, 8), durationMinutes: 360, endAt: at(1, 14) },
+      { id: "t2", orderIds: ["o2"], status: "Завершено", startAt: at(2, 8), durationMinutes: 60, endAt: at(2, 10) },
+    ],
+    trackingEvents: [
+      { orderId: "o1", status: "Доставлена", occurredAt: at(1, 13) },
+      { orderId: "o2", status: "Доставлена", occurredAt: at(2, 10) },
+    ],
+    startDate: "2030-01-01",
+    endDate: "2030-01-03",
+  };
+  const daily = aggregateTimeSeries({ ...input, granularity: "day" });
+  assert(daily.length === 3);
+  assert(daily[0].revenue === 100 && daily[0].transports === 1);
+  assert(daily[1].revenue === 250 && daily[1].transports === 1);
+  assert(daily[2].revenue === 0 && daily[2].transports === 0);
+  const weekly = aggregateTimeSeries({ ...input, granularity: "week" });
+  assert(weekly.length === 1 && weekly[0].revenue === 350 && weekly[0].transports === 2);
+});
+await run("Звіт за період та клієнтами використовує ті самі агрегати KPI", () => {
+  const at = (day, hour) => new Date(2030, 0, day, hour).toISOString();
+  const input = {
+    orders: [
+      { id: "o1", clientId: "c1", status: "Доставлена", cost: 100, createdAt: at(1, 7) },
+      { id: "o2", clientId: "c2", status: "Доставлена", cost: 250, createdAt: at(2, 7) },
+    ],
+    trips: [
+      { id: "t1", orderIds: ["o1"], status: "Завершено", startAt: at(1, 8), endAt: at(1, 14), durationMinutes: 360 },
+      { id: "t2", orderIds: ["o2"], status: "Завершено", startAt: at(2, 8), endAt: at(2, 10), durationMinutes: 60 },
+    ],
+    trackingEvents: [
+      { orderId: "o1", status: "Доставлена", occurredAt: at(1, 13) },
+      { orderId: "o2", status: "Доставлена", occurredAt: at(2, 10) },
+    ],
+    clients: [{ id: "c1", name: "Клієнт 1" }, { id: "c2", name: "Клієнт 2" }],
+    vehicles: [],
+    drivers: [],
+    startDate: "2030-01-01",
+    endDate: "2030-01-31",
+  };
+  const period = buildReport("period", input);
+  assert(period.rows[0][0] === 2 && period.rows[0][1] === 2 && period.rows[0][2] === 2);
+  assert(period.rows[0][3] === 350 && period.rows[0][4] === 50);
+  const clientRows = buildReport("clients", input).rows;
+  assert(clientRows.length === 2 && clientRows[0][3] === 250);
+  assert(getTopClients(input, 1)[0].name === "Клієнт 2");
+});
+await run("Звіт прострочень порівнює доставку з плановою тривалістю рейсу", () => {
+  const at = (day, hour) => new Date(2030, 0, day, hour).toISOString();
+  const input = {
+    orders: [
+      { id: "late-delivered", number: "ЗЯВ-20300102-0001", status: "Доставлена" },
+      { id: "late-active", number: "ЗЯВ-20300110-0001", status: "У дорозі" },
+    ],
+    trips: [
+      { id: "t1", orderIds: ["late-delivered"], status: "Завершено", startAt: at(2, 8), durationMinutes: 60, endAt: at(2, 10) },
+      { id: "t2", orderIds: ["late-active"], status: "У дорозі", startAt: at(10, 8), durationMinutes: 60, endAt: at(10, 9) },
+    ],
+    trackingEvents: [{ orderId: "late-delivered", status: "Доставлена", occurredAt: at(2, 10) }],
+    now: new Date(2030, 0, 15, 12),
+  };
+  const result = buildReport("overdue", input);
+  assert(result.rows.length === 2);
+  assert(result.rows.some((row) => row[0] === "ЗЯВ-20300102-0001" && row[4] === 1));
+  assert(result.rows.some((row) => row[0] === "ЗЯВ-20300110-0001"));
+});
+await run("Звіт ТО розрізняє наближення й прострочення", () => {
+  const report = buildReport("maintenance", {
+    vehicles: [
+      { plate: "AA1000AA", make: "Марка", nextMaintenance: "2030-01-20" },
+      { plate: "BB2000BB", make: "Марка", nextMaintenance: "2030-01-10" },
+      { plate: "CC3000CC", make: "Марка", nextMaintenance: "2030-02-01" },
+    ],
+    now: new Date(2030, 0, 15, 12),
+  });
+  assert(report.rows.length === 2);
+  assert(report.rows.some((row) => row[3] === "ТО скоро"));
+  assert(report.rows.some((row) => row[3] === "Прострочене ТО"));
+});
+await run("Порожні дані не ділять KPI на нуль, витрата пального підсумовується за авто", () => {
+  const empty = calculateDashboardKpis({
+    orders: [],
+    trips: [],
+    vehicles: [],
+    trackingEvents: [],
+    startDate: "2030-01-01",
+    endDate: "2030-01-31",
+    now: new Date(2030, 0, 15),
+  });
+  assert(empty.revenue === 0 && empty.onTimePercent === null && empty.fleetLoadPercent === null);
+  const fuel = getVehicleFuelData({
+    vehicles: [{ id: "v1", plate: "AA1000AA" }],
+    trips: [
+      { vehicleId: "v1", status: "Завершено", startAt: "2030-01-02T12:00:00Z", fuelConsumptionL: 12.5 },
+      { vehicleId: "v1", status: "Заплановано", startAt: "2030-01-03T12:00:00Z", fuelConsumptionL: 3.5 },
+    ],
+    startDate: "2030-01-01",
+    endDate: "2030-01-31",
+  });
+  assert(fuel.length === 1 && fuel[0].value === 16);
+  assert(getVehicleLoadData({
+    vehicles: [{ id: "v1", plate: "AA1000AA", condition: "in_transit" }],
+    trips: [{ vehicleId: "v1", status: "У дорозі", loadPercent: 75 }],
+  })[0].value === 75);
+});
+await run("Перевірка дат відхиляє обернений діапазон", () => {
+  try {
+    calculateDashboardKpis({
+      orders: [],
+      trips: [],
+      vehicles: [],
+      trackingEvents: [],
+      startDate: "2030-01-31",
+      endDate: "2030-01-01",
+    });
+  } catch (error) {
+    assert(error instanceof RangeError);
+    return;
+  }
+  throw new Error("Некоректний діапазон дат не було відхилено.");
+});
 
 try {
   if (originalData === null) localStorage.removeItem(STORE_KEYS.data);
@@ -728,3 +1113,4 @@ const passed = results.filter((result) => result.passed).length;
 const failed = results.length - passed;
 summary.textContent = `${passed} із ${results.length} перевірок пройдено; помилок: ${failed}.`;
 summary.classList.toggle("test-summary--fail", failed > 0);
+}
