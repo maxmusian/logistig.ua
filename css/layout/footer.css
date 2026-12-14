@@ -1,0 +1,11 @@
+.app-footer {
+  grid-area: footer;
+  padding: 1rem 1.5rem;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+  text-align: center;
+}
+
+.app-footer p {
+  font-size: 0.875rem;
+}

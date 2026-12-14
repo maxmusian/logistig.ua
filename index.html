@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#123047">
+    <meta name="description" content="Система керування логістичним підприємством">
+    <title>Логістик — система керування перевезеннями</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="css/base/reset.css">
+    <link rel="stylesheet" href="css/base/tokens.css">
+    <link rel="stylesheet" href="css/base/typography.css">
+    <link rel="stylesheet" href="css/layout/page.css">
+    <link rel="stylesheet" href="css/layout/header.css">
+    <link rel="stylesheet" href="css/layout/sidebar.css">
+    <link rel="stylesheet" href="css/layout/footer.css">
+    <link rel="stylesheet" href="css/components/buttons.css">
+    <link rel="stylesheet" href="css/pages/catalog.css">
+    <link rel="stylesheet" href="css/pages/orders.css">
+    <link rel="stylesheet" href="css/pages/placeholder.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="app-header">
+        <a class="brand" href="#/overview" aria-label="Логістик — на огляд">
+          <span class="brand__mark" aria-hidden="true">Л</span>
+          <span class="brand__name">Логістик</span>
+        </a>
+        <div class="role-control">
+          <label for="role-select">Роль</label>
+          <select id="role-select" name="role">
+            <option value="guest">Гість</option>
+            <option value="dispatcher">Диспетчер</option>
+            <option value="driver">Водій</option>
+            <option value="admin">Адміністратор</option>
+          </select>
+        </div>
+      </header>
+
+      <aside class="app-sidebar" aria-label="Основна навігація">
+        <nav id="primary-navigation" class="primary-navigation" aria-label="Розділи системи"></nav>
+      </aside>
+
+      <main id="main-content" class="app-main" tabindex="-1" aria-live="polite">
+        <p class="loading-message">Завантаження…</p>
+      </main>
+
+      <footer class="app-footer">
+        <p>Навчальна система логістичного підприємства</p>
+      </footer>
+    </div>
+    <script type="module" src="js/core/router.js"></script>
+  </body>
+</html>

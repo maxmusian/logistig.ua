@@ -1,0 +1,12 @@
+.page-heading {
+  margin-bottom: 1.5rem;
+}
+
+.page-heading h1 {
+  margin-bottom: 0.65rem;
+}
+
+.page-heading p {
+  max-width: 52rem;
+  font-size: 1.05rem;
+}

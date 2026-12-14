@@ -1,0 +1,585 @@
+.order-page,
+.orders-page,
+.order-history,
+.order-transitions,
+.tracking-result-region {
+  display: grid;
+  gap: 1rem;
+}
+
+.tracking-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.75rem;
+  max-width: 42rem;
+}
+
+.tracking-result {
+  display: grid;
+  gap: 0.7rem;
+  max-width: 52rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.tracking-result__status {
+  font-size: 1.1rem;
+  font-weight: 750;
+}
+
+.trip-calendar-toolbar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  margin-block: 1rem;
+}
+
+.trip-week-label {
+  font-weight: 700;
+  text-align: center;
+}
+
+.trip-calendar {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.trip-calendar__day {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  min-height: 7rem;
+  padding: 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-surface);
+}
+
+.trip-calendar__day h2 {
+  font-size: 0.9rem;
+}
+
+.trip-calendar__card {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.45rem;
+  border-left: 0.2rem solid var(--color-brand);
+  border-radius: var(--radius-small);
+  background: var(--color-brand-soft);
+  font-size: 0.8rem;
+}
+
+.trip-calendar__card span {
+  color: var(--color-muted);
+}
+
+.trip-status--planned {
+  color: #654500;
+  background: #fff1c8;
+}
+
+.trip-status--active {
+  color: #084f75;
+  background: #dcedf7;
+}
+
+.trip-status--done {
+  color: #1d5935;
+  background: #e0f1e5;
+}
+
+.trip-status--cancelled {
+  color: #762222;
+  background: #f9dede;
+}
+
+.trip-status {
+  display: inline-block;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.trip-link {
+  font-weight: 700;
+}
+
+.trip-route-preview,
+.trip-metrics,
+.trip-orders {
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+}
+
+.trip-route-preview h2,
+.trip-metrics h2,
+.trip-orders h2 {
+  margin-bottom: 0.75rem;
+}
+
+.trip-stop-list {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.trip-stop {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  background: var(--color-brand-soft);
+}
+
+.trip-stop span {
+  color: var(--color-muted);
+}
+
+.trip-conflicts {
+  display: grid;
+  gap: 0.35rem;
+  padding-left: 1.4rem;
+  color: #8a2525;
+  font-weight: 650;
+  white-space: pre-line;
+}
+
+.trip-conflicts__success {
+  color: #1d5935;
+}
+
+.trip-table {
+  min-width: 62rem;
+}
+
+.route-sheet {
+  max-width: 58rem;
+  margin: 1.5rem auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.route-sheet__header {
+  margin-bottom: 1rem;
+  text-align: center;
+}
+
+.route-sheet__summary {
+  margin-block: 1rem;
+}
+
+.route-sheet__table {
+  margin-block: 1rem;
+}
+
+.system-settings-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.8rem;
+  margin-block: 1.5rem;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+}
+
+.system-settings-form h2,
+.system-settings-form .action-status {
+  grid-column: 1 / -1;
+}
+
+.system-settings-form label {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 650;
+}
+
+.order-toolbar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: 0.75rem;
+  margin-block: 1.25rem;
+}
+
+.order-filter,
+.order-form__field {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  color: var(--color-text);
+  font-weight: 650;
+}
+
+.order-filter {
+  font-size: 0.875rem;
+}
+
+.order-control {
+  width: 100%;
+  min-height: 2.7rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid #8797a2;
+  border-radius: var(--radius-small);
+  color: var(--color-text);
+  background: var(--color-surface);
+  font: inherit;
+}
+
+textarea.order-control {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.order-toolbar__actions,
+.order-detail__actions,
+.order-form__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.order-message {
+  min-height: 1.4rem;
+  margin-block: 0.5rem;
+}
+
+.order-message--error {
+  color: #8a2525;
+  font-weight: 650;
+}
+
+.order-form {
+  display: grid;
+  gap: 1rem;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.order-form__group {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+}
+
+.order-form__group legend {
+  padding-inline: 0.4rem;
+  color: var(--color-brand-strong);
+  font-weight: 700;
+}
+
+.order-form__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+}
+
+.order-form__field {
+  font-size: 0.9rem;
+}
+
+.order-form__hint {
+  min-height: 1rem;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+  font-weight: 400;
+}
+
+.order-form__actions {
+  justify-content: flex-end;
+}
+
+.price-card {
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  background: var(--color-brand-soft);
+}
+
+.price-card h2 {
+  margin-bottom: 0.7rem;
+}
+
+.price-route {
+  margin-bottom: 0.75rem;
+  font-weight: 650;
+}
+
+.price-breakdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem 1rem;
+}
+
+.price-breakdown dt,
+.price-breakdown dd {
+  margin: 0;
+}
+
+.price-breakdown dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.price-total {
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-border);
+  font-size: 1.2rem;
+  font-weight: 750;
+}
+
+.price-placeholder {
+  color: var(--color-muted);
+}
+
+.order-success-panel {
+  display: grid;
+  justify-items: start;
+  gap: 0.8rem;
+  padding: 1.25rem;
+  border: 1px solid #4d8062;
+  border-radius: var(--radius-medium);
+  background: #edf7f0;
+}
+
+.order-success {
+  color: #1d5935;
+  font-weight: 700;
+}
+
+.order-table {
+  min-width: 62rem;
+}
+
+.order-details {
+  display: grid;
+  grid-template-columns: minmax(10rem, 0.7fr) minmax(0, 1.3fr);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  overflow: hidden;
+  background: var(--color-surface);
+}
+
+.order-details dt,
+.order-details dd {
+  margin: 0;
+  padding: 0.7rem 0.9rem;
+  border-bottom: 1px solid var(--color-border);
+  overflow-wrap: anywhere;
+}
+
+.order-details dt {
+  font-weight: 700;
+  background: var(--color-brand-soft);
+}
+
+.order-timeline {
+  display: grid;
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order-timeline__item {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.9rem 1rem;
+  border-left: 0.25rem solid var(--color-brand);
+  border-radius: 0 var(--radius-small) var(--radius-small) 0;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.order-timeline__item time,
+.order-timeline__item span {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.order-transitions {
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-medium);
+  background: var(--color-surface);
+}
+
+.ttn-sheet {
+  max-width: 55rem;
+  margin: 1.5rem auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.ttn-sheet__header {
+  margin-bottom: 1rem;
+  text-align: center;
+}
+
+.ttn-sheet__header h1 {
+  margin-block: 0.4rem;
+}
+
+.ttn-sheet__caption,
+.ttn-sheet__note {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.ttn-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.ttn-table th,
+.ttn-table td {
+  padding: 0.7rem;
+  border: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.ttn-table th {
+  width: 36%;
+  background: var(--color-brand-soft);
+}
+
+.ttn-signatures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2rem;
+  margin-top: 3rem;
+}
+
+@media (max-width: 767px) {
+  .order-table {
+    min-width: 0;
+  }
+
+  .trip-calendar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .trip-calendar-toolbar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .trip-week-label {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+
+  .system-settings-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .order-form__grid,
+  .order-details,
+  .ttn-signatures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .order-details dt {
+    padding-bottom: 0.2rem;
+    border-bottom: 0;
+  }
+
+  .order-details dd {
+    padding-top: 0.2rem;
+  }
+
+  .order-toolbar__actions {
+    grid-column: 1 / -1;
+  }
+
+  .tracking-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ttn-table th {
+    width: 42%;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .trip-calendar {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@page {
+  size: A4;
+  margin: 14mm;
+}
+
+@media print {
+  body {
+    min-height: 0;
+    color: #000000;
+    background: #ffffff;
+  }
+
+  .app-header,
+  .app-sidebar,
+  .app-footer,
+  .no-print {
+    display: none !important;
+  }
+
+  .app-shell {
+    display: block;
+    min-height: 0;
+  }
+
+  .app-main {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .ttn-sheet {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .route-sheet {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .ttn-table th {
+    background: #eeeeee !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

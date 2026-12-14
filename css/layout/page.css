@@ -1,0 +1,41 @@
+body {
+  min-height: 100vh;
+}
+
+.app-shell {
+  display: grid;
+  grid-template:
+    "header header" auto
+    "sidebar main" minmax(0, 1fr)
+    "footer footer" auto
+    / 15rem minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.app-main {
+  grid-area: main;
+  width: 100%;
+  max-width: var(--content-max-width);
+  min-width: 0;
+  margin-inline: auto;
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+}
+
+.loading-message {
+  padding: 1rem 0;
+}
+
+@media (max-width: 767px) {
+  .app-shell {
+    grid-template:
+      "header" auto
+      "sidebar" auto
+      "main" minmax(55vh, 1fr)
+      "footer" auto
+      / minmax(0, 1fr);
+  }
+
+  .app-main {
+    padding: 1.25rem 1rem 2rem;
+  }
+}
