@@ -7,6 +7,18 @@
   border: 1px solid transparent;
   border-radius: var(--radius-small);
   font-weight: 650;
+  text-decoration: none;
+  transition: transform 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.button:hover:not(:disabled) {
+  box-shadow: 0 4px 12px rgb(11 36 54 / 16%);
+  transform: translateY(-1px);
+}
+
+.button:active:not(:disabled) {
+  box-shadow: none;
+  transform: translateY(1px);
 }
 
 .button--danger {

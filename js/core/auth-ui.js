@@ -45,7 +45,7 @@ function makeVisibilityToggle(passwordInputs) {
   return label;
 }
 
-export function initAuthControls(button, onAuthChange) {
+export function initAuthControls(button, status, onAuthChange) {
   const dialog = node("dialog", "auth-dialog");
   dialog.id = "auth-dialog";
   dialog.setAttribute("aria-labelledby", "auth-dialog-title");
@@ -54,22 +54,34 @@ export function initAuthControls(button, onAuthChange) {
   loginError.setAttribute("aria-live", "assertive");
   document.body.append(dialog);
 
-  let setupMode = false;
+  const roleLabels = {
+    admin: "Адміністратор",
+    dispatcher: "Диспетчер",
+    driver: "Водій",
+  };
   let unsubscribe = () => {};
   const updateButton = () => {
     const session = getSession();
-    button.textContent = session ? `Вийти · ${session.username}` : "Увійти";
-    button.title = button.textContent;
-    button.setAttribute("aria-haspopup", "dialog");
-    button.setAttribute("aria-controls", "auth-dialog");
+    button.textContent = session ? "Вийти" : "Увійти";
+    button.title = session ? `Вийти з облікового запису ${session.username}` : "Увійти до системи";
+    status.textContent = session
+      ? `${session.username} · ${roleLabels[session.role] || "Користувач"}`
+      : "Гість · не авторизовано";
+    status.classList.toggle("auth-status--signed-in", Boolean(session));
+    if (session) {
+      button.removeAttribute("aria-haspopup");
+      button.removeAttribute("aria-controls");
+    } else {
+      button.setAttribute("aria-haspopup", "dialog");
+      button.setAttribute("aria-controls", "auth-dialog");
+    }
   };
 
   const closeDialog = () => {
-    if (dialog.open && !setupMode) dialog.close();
+    if (dialog.open) dialog.close();
   };
 
   const buildDialog = (mode, notice = "") => {
-    setupMode = mode === "setup";
     loginError.textContent = notice;
     const title = node("h2", "auth-dialog__title", mode === "setup" ? "Створення адміністратора" : "Вхід до системи");
     title.id = "auth-dialog-title";
@@ -83,12 +95,10 @@ export function initAuthControls(button, onAuthChange) {
     const form = node("form", "auth-form");
     form.noValidate = true;
     form.append(title, description);
-    if (mode !== "setup") {
-      const close = node("button", "button button--secondary auth-dialog__close", "Закрити");
-      close.type = "button";
-      close.addEventListener("click", closeDialog);
-      form.append(close);
-    }
+    const close = node("button", "button button--secondary auth-dialog__close", "Закрити");
+    close.type = "button";
+    close.addEventListener("click", closeDialog);
+    form.append(close);
 
     const username = makeField({
       label: "Логін",
@@ -173,14 +183,7 @@ export function initAuthControls(button, onAuthChange) {
       logout();
       return;
     }
-    buildDialog("login");
-  });
-
-  dialog.addEventListener("cancel", (event) => {
-    if (setupMode) event.preventDefault();
-  });
-  dialog.addEventListener("close", () => {
-    if (setupMode && !hasAccounts()) buildDialog("setup");
+    buildDialog(hasAccounts() ? "login" : "setup");
   });
 
   unsubscribe = subscribeToAuth((event) => {
@@ -193,7 +196,6 @@ export function initAuthControls(button, onAuthChange) {
 
   updateButton();
   const stopMonitoring = startSessionMonitoring();
-  if (!hasAccounts()) buildDialog("setup");
 
   return () => {
     unsubscribe();
