@@ -21,11 +21,27 @@ body {
   padding: clamp(1.25rem, 3vw, 2.5rem);
 }
 
+.app-main > * {
+  animation: page-enter 320ms ease-out both;
+}
+
 .loading-message {
   padding: 1rem 0;
 }
 
-@media (max-width: 767px) {
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(0.4rem);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 1024px) {
   .app-shell {
     grid-template:
       "header" auto
@@ -35,6 +51,12 @@ body {
       / minmax(0, 1fr);
   }
 
+  .app-main {
+    padding: clamp(1.25rem, 3vw, 2rem);
+  }
+}
+
+@media (max-width: 767px) {
   .app-main {
     padding: 1.25rem 1rem 2rem;
   }

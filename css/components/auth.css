@@ -60,6 +60,40 @@
   width: 100%;
 }
 
+.auth-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.auth-status {
+  display: block;
+  max-width: 22rem;
+  overflow: hidden;
+  color: rgb(255 255 255 / 84%);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.auth-status::before {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.45rem;
+  border-radius: 50%;
+  background: #aab8c0;
+  content: "";
+}
+
+.auth-status--signed-in::before {
+  background: #6ed58c;
+  box-shadow: 0 0 0 0.2rem rgb(110 213 140 / 16%);
+}
+
 .auth-control {
   max-width: 13rem;
   overflow: hidden;
@@ -75,6 +109,15 @@
 }
 
 @media (max-width: 420px) {
+  .auth-controls {
+    gap: 0.4rem;
+  }
+
+  .auth-status {
+    max-width: min(32vw, 8.25rem);
+    font-size: 0.75rem;
+  }
+
   .auth-control {
     max-width: 8.5rem;
     min-height: 2.4rem;

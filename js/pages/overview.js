@@ -235,16 +235,67 @@ export function mount(container, { role }) {
   const heading = element("section", "page-heading");
   heading.append(
     element("h1", "", "Огляд"),
-    element("p", "", "Ключові показники та перебіг перевезень за вибраний період."),
+    element(
+      "p",
+      "",
+      role === ROLES.guest
+        ? "Розрахуйте вартість перевезення, подайте заявку та відстежуйте її стан у будь-який час."
+        : "Ключові показники та перебіг перевезень за вибраний період.",
+    ),
   );
   if (role === ROLES.guest) {
-    const actions = element("div", "order-detail__actions");
-    const quoteLink = element("a", "button button--primary", "Розрахувати вартість і подати заявку");
-    quoteLink.href = "#/quote";
-    const trackingLink = element("a", "button button--secondary", "Відстежити заявку");
-    trackingLink.href = "#/tracking";
-    actions.append(quoteLink, trackingLink);
-    container.replaceChildren(heading, actions);
+    const snapshot = snapshotForRole(role);
+    const stats = element("section", "guest-overview__stats");
+    stats.setAttribute("aria-label", "Показники системи");
+    const statsHeading = element("h2", "guest-overview__section-title", "Система зараз");
+    const metrics = [
+      ["Заявок у системі", snapshot.orders.length],
+      ["Заявок у дорозі", snapshot.orders.filter((order) => order.status === "У дорозі").length],
+      ["Транспортних засобів", snapshot.vehicles.length],
+    ];
+    const metricCards = metrics.map(([label, value]) => {
+      const card = element("article", "guest-overview__metric");
+      card.append(
+        element("span", "guest-overview__metric-label", label),
+        element("strong", "guest-overview__metric-value", String(value)),
+      );
+      return card;
+    });
+    stats.append(statsHeading, ...metricCards);
+
+    const actions = element("section", "guest-overview__actions");
+    actions.setAttribute("aria-label", "Дії без входу");
+    const actionsHeading = element("h2", "guest-overview__section-title", "Що можна зробити без входу");
+    const services = [
+      {
+        number: "01",
+        title: "Оформити перевезення",
+        description: "Вкажіть маршрут і параметри вантажу, перегляньте розрахунок та надішліть заявку.",
+        label: "Розрахувати вартість",
+        href: "#/quote",
+      },
+      {
+        number: "02",
+        title: "Відстежити заявку",
+        description: "Перевірте поточний статус і перебіг доставки за номером заявки.",
+        label: "Перейти до відстеження",
+        href: "#/tracking",
+      },
+    ];
+    const serviceCards = services.map((service) => {
+      const card = element("article", "guest-overview__service");
+      card.append(
+        element("span", "guest-overview__service-number", service.number),
+        element("h3", "", service.title),
+        element("p", "", service.description),
+      );
+      const link = element("a", "button button--primary", service.label);
+      link.href = service.href;
+      card.append(link);
+      return card;
+    });
+    actions.append(actionsHeading, ...serviceCards);
+    container.replaceChildren(heading, stats, actions);
     return;
   }
 

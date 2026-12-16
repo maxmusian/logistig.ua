@@ -127,6 +127,7 @@ const routes = [
 const main = document.querySelector("#main-content");
 const navigation = document.querySelector("#primary-navigation");
 const authButton = document.querySelector("#auth-button");
+const authStatus = document.querySelector("#auth-status");
 let activeCleanup = null;
 let renderSequence = 0;
 
@@ -168,19 +169,45 @@ function matchRoute(segments) {
 
 function renderNavigation() {
   const role = getRole();
-  const links = routes
-    .filter((route) => route.label && (route.menuRoles || route.roles).includes(role))
-    .map((route) => {
-      const link = document.createElement("a");
-      link.className = "nav-link";
-      link.href = `#${route.path}`;
-      link.textContent = route.label;
-      if (window.location.hash.split("?")[0] === `#${route.path}`) {
-        link.setAttribute("aria-current", "page");
-      }
-      return link;
-    });
-  navigation.replaceChildren(...links);
+  const menuRoutes = routes.filter((route) => route.label && (route.menuRoles || route.roles).includes(role));
+  const activePath = `/${getLocation().segments[0] || "overview"}`;
+  const activeRoute = menuRoutes.find((route) => route.path === activePath);
+  const selectLabel = document.createElement("label");
+  selectLabel.className = "navigation-select";
+  const selectCaption = document.createElement("span");
+  selectCaption.textContent = "Розділ";
+  const select = document.createElement("select");
+  select.className = "navigation-select__control";
+  select.setAttribute("aria-label", "Перейти до розділу");
+  if (!activeRoute) {
+    const placeholder = document.createElement("option");
+    placeholder.value = "";
+    placeholder.textContent = "Оберіть розділ";
+    placeholder.disabled = true;
+    placeholder.selected = true;
+    select.append(placeholder);
+  }
+  for (const route of menuRoutes) {
+    const option = document.createElement("option");
+    option.value = route.path;
+    option.textContent = route.label;
+    select.append(option);
+  }
+  select.value = activeRoute?.path || "";
+  select.addEventListener("change", () => {
+    if (select.value) window.location.hash = `#${select.value}`;
+  });
+  selectLabel.append(selectCaption, select);
+
+  const links = menuRoutes.map((route) => {
+    const link = document.createElement("a");
+    link.className = "nav-link";
+    link.href = `#${route.path}`;
+    link.textContent = route.label;
+    if (route.path === activeRoute?.path) link.setAttribute("aria-current", "page");
+    return link;
+  });
+  navigation.replaceChildren(selectLabel, ...links);
 }
 
 function showMessage(title, description) {
@@ -233,5 +260,5 @@ async function renderRoute() {
 }
 
 window.addEventListener("hashchange", renderRoute);
-initAuthControls(authButton, () => renderRoute());
+initAuthControls(authButton, authStatus, () => renderRoute());
 renderRoute();

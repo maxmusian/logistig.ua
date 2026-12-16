@@ -1,0 +1,110 @@
+.catalog-section,
+.tracking-result,
+.tracking-trip,
+.trip-map-section,
+.trip-simulation,
+.trip-route-preview,
+.trip-metrics,
+.trip-orders,
+.order-form,
+.order-transitions,
+.price-card,
+.ttn-sheet,
+.route-sheet,
+.report-output,
+.chart-card,
+.trip-calendar__day,
+.system-settings-form {
+  border: 1px solid var(--steel-200);
+  border-radius: var(--radius-md);
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
+}
+
+.overview-kpis {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.kpi-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--steel-200);
+  border-top: 4px solid var(--navy-700);
+  border-radius: var(--radius-md);
+  background: var(--white);
+  box-shadow: var(--shadow-sm);
+  transition: transform var(--motion-base), box-shadow var(--motion-base);
+}
+
+.kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.kpi-card:nth-child(6n + 2) { border-top-color: var(--accent); }
+.kpi-card:nth-child(6n + 3) { border-top-color: var(--success); }
+.kpi-card:nth-child(6n + 4) { border-top-color: var(--info); }
+.kpi-card:nth-child(6n + 5) { border-top-color: var(--warning); }
+.kpi-card:nth-child(6n + 6) { border-top-color: var(--navy-700); }
+
+.kpi-card__label {
+  color: var(--steel-500);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.kpi-card__value {
+  display: block;
+  margin-top: 8px;
+  color: var(--navy-900);
+  font-size: clamp(1.35rem, 3vw, 1.8rem);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.overview-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.chart-card {
+  min-width: 0;
+  padding: 16px;
+}
+
+.chart-card h2 {
+  color: var(--navy-900);
+  font-size: 1.05rem;
+}
+
+.chart-card__plot {
+  height: 240px;
+  margin-top: 12px;
+}
+
+@media (min-width: 768px) {
+  .overview-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .overview-charts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .chart-card--wide {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1024px) {
+  .overview-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .overview-charts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
