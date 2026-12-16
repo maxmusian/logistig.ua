@@ -1,0 +1,53 @@
+.catalog-badge,
+.trip-status,
+.order-status,
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: 0.8125rem;
+  font-weight: 750;
+  line-height: 1.2;
+  white-space: normal;
+}
+
+.catalog-badge--warning,
+.trip-status--planned,
+.order-status--new {
+  border-color: #d2b45a;
+  color: #624900;
+  background: #fff6d7;
+}
+
+.catalog-badge--danger,
+.trip-status--cancelled,
+.order-status--cancelled {
+  border-color: #ddb0ac;
+  color: #792a24;
+  background: #fdebea;
+}
+
+.catalog-badge--neutral,
+.order-status--confirmed {
+  border-color: var(--steel-300);
+  color: var(--navy-900);
+  background: var(--mist);
+}
+
+.trip-status--active,
+.order-status--transit,
+.order-status--assigned {
+  border-color: #9abbd4;
+  color: #194f78;
+  background: #e7f1f8;
+}
+
+.trip-status--done,
+.order-status--delivered {
+  border-color: #9bc6ad;
+  color: #236246;
+  background: #e7f3ec;
+}

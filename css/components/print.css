@@ -1,0 +1,65 @@
+@page {
+  size: A4;
+  margin: 14mm;
+}
+
+@media print {
+  body {
+    min-height: 0;
+    color: #000000;
+    background: #ffffff;
+  }
+
+  .app-header,
+  .app-sidebar,
+  .app-footer,
+  .nav-toggle,
+  .no-print,
+  .button,
+  form,
+  .catalog-toolbar,
+  .report-tools,
+  .overview-tools {
+    display: none;
+  }
+
+  .app-shell {
+    display: block;
+    min-height: 0;
+  }
+
+  .app-main {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .ttn-sheet,
+  .route-sheet,
+  .report-output,
+  .catalog-section,
+  .chart-card,
+  .kpi-card {
+    break-inside: avoid;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .catalog-table th,
+  .analytics-table th,
+  .ttn-table th,
+  .route-sheet th {
+    color: #000000;
+    background: #eeeeee;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .catalog-table tbody tr:nth-child(even),
+  .analytics-table tbody tr:nth-child(even) {
+    background: #f5f5f5;
+  }
+}
